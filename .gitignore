@@ -1,0 +1,22 @@
+# окружение
+.venv/
+venv/
+__pycache__/
+*.pyc
+node_modules/
+dist/
+build/
+*.egg-info/
+
+# секреты и данные
+.env
+*.db
+*.db-shm
+*.db-wal
+*.sqlite
+*.log
+*.bak
+*.backup*
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/

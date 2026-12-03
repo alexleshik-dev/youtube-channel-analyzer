@@ -1,0 +1,93 @@
+{% extends "base.html" %}
+{% block title %}Анализ выборки{% endblock %}
+{% block content %}
+<h1 class="ptitle">Анализ выборки: {{ title }}</h1>
+<p class="hint">{{ rows|length }} роликов с просмотрами. Медианы по группам показывают, какая длина и какой формат забирают внимание.</p>
+
+<div style="display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin:10px 0">
+  <form method="post" action="/results/analyze?batch={{ batch }}&q={{ q|urlencode }}&locale={{ locale }}">
+    <button class="btn" type="submit">Разобрать структуру</button>
+  </form>
+  <span class="hint">первые 60 секунд, до 8 роликов, уже разобранные пропускаются</span>
+  {% if job %}
+    {% if job.running %}
+      <span class="hint">Разбираю {{ job.done }} из {{ job.total }}, страница обновится сама</span>
+      <script>setTimeout(function(){location.reload()}, 5000);</script>
+    {% else %}
+      <span class="hint">Разбор закончен: {{ job.done }} из {{ job.total }}{% if job.errors %}, с ошибками {{ job.errors }}{% endif %}</span>
+    {% endif %}
+  {% endif %}
+</div>
+
+{% if not rows %}
+<p class="hint">Данных нет: сначала собери пачку или выдачу поиска.</p>
+{% else %}
+
+<div class="plain">
+  {% for line in summary %}<p>{{ line }}</p>{% endfor %}
+</div>
+
+<div class="aigrid">
+  <div>
+    <h4>По длине</h4>
+    <table class="mini-table">
+      <tr><th>Длина</th><th>Роликов</th><th>Медиана</th></tr>
+      {% for g in duration %}
+      <tr class="{% if g.n == 0 %}dim{% endif %}">
+        <td>{{ g.label }}</td><td class="n">{{ g.n }}</td>
+        <td class="n">{{ g.median_views|human if g.median_views else '—' }}</td>
+      </tr>
+      {% endfor %}
+    </table>
+  </div>
+  <div>
+    <h4>По дню публикации</h4>
+    <table class="mini-table">
+      <tr><th>День</th><th>Роликов</th><th>Медиана</th></tr>
+      {% for g in weekday %}
+      <tr class="{% if g.n == 0 %}dim{% endif %}">
+        <td>{{ g.label }}</td><td class="n">{{ g.n }}</td>
+        <td class="n">{{ g.median_views|human if g.median_views else '—' }}</td>
+      </tr>
+      {% endfor %}
+    </table>
+  </div>
+</div>
+
+<h4>Формат</h4>
+<table class="mini-table">
+  <tr><th>Формат</th><th>Роликов</th><th>Медиана просмотров</th><th>Медиана к подписчикам</th></tr>
+  {% for g in fmt %}
+  <tr class="{% if g.n == 0 %}dim{% endif %}">
+    <td>{{ g.label }}</td><td class="n">{{ g.n }}</td>
+    <td class="n">{{ g.median_views|human if g.median_views else '—' }}</td>
+    <td class="n">{{ g.median_ratio|ratio if g.median_ratio else '—' }}</td>
+  </tr>
+  {% endfor %}
+</table>
+
+<h4>Лидеры выборки</h4>
+<div class="scroll">
+<table class="res">
+  <thead><tr><th></th><th>Ролик</th><th class="nv">Просмотры</th><th class="nh">× к подписчикам</th><th class="nd">Длина</th><th class="nd" title="склейки в минуту по первым 60 секундам">Темп</th></tr></thead>
+  <tbody>
+  {% for r in leaders %}
+    {% set st = structure.get(r.id) if structure else None %}
+    <tr>
+      <td class="th"><a href="https://youtu.be/{{ r.id }}" target="_blank" rel="noopener">
+        <img src="https://i.ytimg.com/vi/{{ r.id }}/mqdefault.jpg" alt="" loading="lazy"></a></td>
+      <td class="ti"><a href="/video/{{ r.id }}">{{ r.title }}</a>
+        <div class="ch">{{ r.channel or 'канал' }}{% if r.is_short %}<span class="tag">shorts</span>{% endif %}</div>
+        <div class="mob">{{ r.views|human }} просм.</div>
+      </td>
+      <td class="n nv">{{ r.views|human }}</td>
+      <td class="n nh{% if r.ratio and r.ratio >= 1 %} hit{% endif %}">{{ r.ratio|ratio }}</td>
+      <td class="n nd">{% if r.duration_s %}{{ r.duration_s // 60 }} мин{% else %}—{% endif %}</td>
+      <td class="n nd"{% if st %} title="шот {{ st.avg_shot_s }} с, вставки {{ (st.insert_share * 100)|round|int }}%, экран {{ (st.screen_share * 100)|round|int }}%, разобрано {{ st.analyzed_s|int }} с"{% endif %}>{{ st.cuts_per_min if st else '—' }}</td>
+    </tr>
+  {% endfor %}
+  </tbody>
+</table>
+</div>
+{% endif %}
+{% endblock %}

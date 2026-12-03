@@ -1,0 +1,31 @@
+{% extends "base.html" %}
+{% block title %}Массовый анализ{% endblock %}
+{% block content %}
+<h1 class="ptitle">Сравнение каналов</h1>
+<p class="hint">Кинь пачку каналов конкурентов, получишь их ролики одним списком. Ссылки, @ник или id, по одному в строке. До 15 каналов за раз.</p>
+
+{% if request.query_params.get('error') %}<p class="err">Не удалось распознать ни один канал. Проверь ссылки.</p>{% endif %}
+
+<form method="post" action="/batch" class="batchform" onsubmit="busy(this, 'Собираю…')">
+  <input name="title" placeholder="Название пачки, например «роблокс истории»">
+  <textarea name="channels" rows="6" placeholder="https://www.youtube.com/@channel&#10;@another&#10;UCxxxxxxxxxxxxxxxxxxxxxx" required></textarea>
+  <button class="btn" type="submit">Собрать пачку</button>
+</form>
+
+<h3 class="sec">Прошлые пачки</h3>
+<div class="scroll">
+<table class="res">
+  <thead><tr><th>Пачка</th><th class="nv">Каналов</th><th class="d">Создана</th></tr></thead>
+  <tbody>
+  {% for r in rows %}
+    <tr>
+      <td class="ti"><a href="/batch/{{ r.id }}">{{ r.title }}</a></td>
+      <td class="n nv">{{ r.n }}</td>
+      <td class="n d">{{ r.created_at[:16].replace('T', ' ') }}</td>
+    </tr>
+  {% endfor %}
+  </tbody>
+</table>
+</div>
+{% if not rows %}<p class="hint">Пока пусто.</p>{% endif %}
+{% endblock %}

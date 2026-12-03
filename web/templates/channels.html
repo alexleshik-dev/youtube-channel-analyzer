@@ -1,0 +1,152 @@
+{% extends "base.html" %}
+{% block title %}Каналы{% endblock %}
+{% block content %}
+{% from "_macros.html" import fav_form %}
+<form method="get" action="/channels" class="searchbar">
+  <input type="search" name="q" value="{{ q }}" placeholder="Найти каналы по нише: роблокс, авто, маркетинг">
+  <button type="submit">Искать каналы</button>
+</form>
+{% if find_error %}<p class="err">{{ find_error }}</p>{% endif %}
+{% if q %}
+  <p class="hint">По запросу «{{ q }}» нашлось {{ found|length }} {{ found|length|plural('канал','канала','каналов') }}. Жми «в избранное», тогда канал появится в списке ниже.</p>
+  {% if found %}
+  <div class="scroll">
+  <table class="res">
+    <thead><tr><th></th><th>Канал</th><th class="nv">Подписчики</th><th class="d">В избранное</th></tr></thead>
+    <tbody>
+    {% for c in found %}
+      <tr>
+        <td class="th">{% if c.avatar %}<img src="{{ c.avatar }}" alt="" loading="lazy" style="width:40px;height:40px;border-radius:50%">{% endif %}</td>
+        <td class="ti">
+          <a href="/channel/{{ c.channel_id }}">{{ c.title }}</a>
+          <div class="ch">{{ c.handle }}</div>
+          {% if c.description %}<div class="mob">{{ c.description[:120] }}</div>{% endif %}
+          <div class="mob">{{ c.subs_text }}</div>
+          <div class="mob">{{ fav_form(c, favs, "/channels?q=" ~ (q|urlencode)) }}</div>
+        </td>
+        <td class="n nv">{{ c.subs|human if c.subs else '—' }}</td>
+        <td class="n d">{{ fav_form(c, favs, "/channels?q=" ~ (q|urlencode)) }}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+  {% else %}
+    <p class="hint">Каналов не нашлось. Попробуй другое слово.</p>
+  {% endif %}
+  <hr class="sep">
+{% endif %}
+
+<h1 class="ptitle">Каналы</h1>
+<p class="hint">Только избранное. Папка это ярлык ниши. Папку канала меняешь прямо в строке, а создать, переименовать или удалить папку можно в блоке ниже.</p>
+
+<div class="chips">
+  <a class="chip {% if not folder %}on{% endif %}" href="/channels">Все · {{ total_fav }}</a>
+  {% for f in folders %}
+    <a class="chip {% if folder == f.name %}on{% endif %}" href="/channels?folder={{ f.name|urlencode }}">{{ f.name }} · {{ f.n }}</a>
+  {% endfor %}
+  <a class="chip {% if folder == '-' %}on{% endif %}" href="/channels?folder=-">Без папки · {{ no_folder }}</a>
+</div>
+
+<details class="filters" {% if not folders %}open{% endif %}>
+  <summary>Папки: создать, переименовать, удалить</summary>
+  <form method="post" action="/folders" class="sigform">
+    <label>Новая папка
+      <input name="name" placeholder="роблокс, авто, маркетинг" maxlength="40" required>
+    </label>
+    <button class="btn" type="submit">Создать</button>
+  </form>
+  {% for f in folders %}
+  <div class="folderrow">
+    <form method="post" action="/folders/rename" class="inline">
+      <input type="hidden" name="old" value="{{ f.name }}">
+      <input name="new" value="{{ f.name }}" maxlength="40" aria-label="новое имя папки {{ f.name }}" class="tiny">
+      <button class="mini link" type="submit">переименовать</button>
+    </form>
+    <span class="hint">{{ f.n }} {{ f.n|plural('канал','канала','каналов') }}</span>
+    <form method="post" action="/folders/delete" class="inline"
+          onsubmit="return confirm('Удалить папку «{{ f.name|e }}»? Каналы останутся в избранном, просто без папки.');">
+      <input type="hidden" name="name" value="{{ f.name }}">
+      <button class="mini link bad" type="submit">удалить</button>
+    </form>
+  </div>
+  {% endfor %}
+  {% if not folders %}<p class="hint">Папок пока нет. Создай первую, потом разложи по ней каналы в таблице.</p>{% endif %}
+</details>
+
+<details class="filters">
+  <summary>Сигналы · {{ signals_n }} {{ signals_n|plural('условие','условия','условий') }}</summary>
+  <p class="hint">Слежение живёт в воркере: он опрашивает каналы каждые 15 минут. Включить слежение можно на странице канала.</p>
+  {% for f in fired %}
+    <div class="folderrow">
+      <a href="https://youtu.be/{{ f.video_id }}" target="_blank" rel="noopener">{{ f.title }}</a>
+      <span class="hint">{{ f.ch_title or 'канал' }} · {{ f.views_at|human }} просмотров · {{ f.fired_at[:16].replace('T', ' ') }}</span>
+    </div>
+  {% endfor %}
+  {% if not fired %}<p class="hint">Пока ни один сигнал не срабатывал.</p>{% endif %}
+  <p><a class="chip" href="/signals">Все сигналы и настройки</a></p>
+</details>
+
+{% if recent %}
+<details class="filters">
+  <summary>Недавние каналы из выдач · {{ recent|length }}</summary>
+  <p class="hint">Их нашли поиском, но в избранное не добавили. Жми «в избранное», тогда канал попадёт в список.</p>
+  {% for c in recent %}
+    <div class="folderrow">
+      <a href="/channel/{{ c.channel_id }}">{{ c.title }}</a>
+      <span class="hint">{{ c.subs|human if c.subs else 'подписчики неизвестны' }}</span>
+      <form method="post" action="/channel/{{ c.channel_id }}/favorite" class="inline">
+        <input type="hidden" name="next" value="/channels">
+        <button class="mini link" type="submit">+ в избранное</button>
+      </form>
+    </div>
+  {% endfor %}
+</details>
+{% endif %}
+
+{% if not rows %}<p class="hint">Пока пусто. Найди каналы в поиске и жми «в избранное».</p>{% endif %}
+<div class="scroll">
+<table class="res">
+  <thead><tr><th></th><th>Канал</th><th class="nv">Подписчики</th><th class="d">Папка</th><th class="nh">Роликов</th><th class="nd">Сигнал</th><th class="d">Опрос</th></tr></thead>
+  <tbody>
+  {% for r in rows %}
+    <tr>
+      <td class="th">
+        {% if r.tracked %}<span class="dot" title="отслеживается"></span>{% endif %}
+      </td>
+      <td class="ti"><a href="/channel/{{ r.id }}">{{ r.title or r.id }}</a>
+        <div class="ch">{{ r.total_views|human }} просмотров всего</div>
+        <div class="mob">{{ r.subs|human }} подп. · {{ r.videos }} роликов{% if r.signal %} · сигнал от {{ r.signal|human }}{% endif %}</div>
+        <div class="mob">
+          <form method="post" action="/channel/{{ r.id }}/folder" class="inline">
+            <input type="hidden" name="next" value="/channels{% if folder %}?folder={{ folder|urlencode }}{% endif %}">
+            <select name="folder" onchange="this.form.submit()" aria-label="папка канала {{ r.title|e }}">
+              <option value="" {% if not r.folder %}selected{% endif %}>без папки</option>
+              {% for f in folders %}<option value="{{ f.name }}" {% if r.folder == f.name %}selected{% endif %}>{{ f.name }}</option>{% endfor %}
+            </select>
+          </form>
+        </div>
+        <form method="post" action="/channel/{{ r.id }}/unfavorite" class="inline"
+              onsubmit="return confirm('Убрать {{ r.title|e }} из избранного?')">
+          <button class="mini link" type="submit">убрать</button>
+        </form>
+      </td>
+      <td class="n nv">{{ r.subs|human }}</td>
+      <td class="n d">
+        <form method="post" action="/channel/{{ r.id }}/folder" class="inline">
+          <input type="hidden" name="next" value="/channels{% if folder %}?folder={{ folder|urlencode }}{% endif %}">
+          <select name="folder" onchange="this.form.submit()" aria-label="папка канала {{ r.title|e }}">
+            <option value="" {% if not r.folder %}selected{% endif %}>без папки</option>
+            {% for f in folders %}<option value="{{ f.name }}" {% if r.folder == f.name %}selected{% endif %}>{{ f.name }}</option>{% endfor %}
+          </select>
+        </form>
+      </td>
+      <td class="n nh">{{ r.videos }}</td>
+      <td class="n nd">{% if r.signal %}от {{ r.signal|human }}{% else %}—{% endif %}</td>
+      <td class="n d">{{ r.last_polled[:16].replace('T', ' ') if r.last_polled else '—' }}</td>
+    </tr>
+  {% endfor %}
+  </tbody>
+</table>
+</div>
+{% endblock %}

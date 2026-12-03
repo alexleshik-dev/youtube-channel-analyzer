@@ -1,0 +1,78 @@
+{% extends "base.html" %}
+{% block title %}Оформление под нишу{% endblock %}
+{% block content %}
+<h1 class="ptitle">Оформление под нишу</h1>
+<p class="hint">Введи нишу. Смотрим живую выдачу и собираем макет канала: название, описание, баннер, плейлисты и правила обложек.</p>
+
+{% if error == 'search' %}<p class="err">Не получилось собрать выдачу. Попробуй другой запрос.</p>{% endif %}
+{% if error and error != 'search' %}<p class="err">Модель не ответила: {{ error }}</p>{% endif %}
+
+<form method="post" action="/niche" class="sigform" onsubmit="busy(this, 'Собираю…')">
+  <label>Ниша
+    <input name="q" value="{{ q }}" placeholder="например: роблокс истории" required>
+  </label>
+  <label>Язык и регион
+    <select name="locale">
+      <option value="ru" {% if locale == 'ru' %}selected{% endif %}>Русский / Россия</option>
+      <option value="en" {% if locale == 'en' %}selected{% endif %}>English / США</option>
+    </select>
+  </label>
+  <button class="btn" type="submit">Собрать макет</button>
+</form>
+
+{% if ai %}
+{% set r = ai.result %}
+<div id="result">
+  {% if r.verdict %}<div class="plain"><p>{{ r.verdict }}</p></div>{% endif %}
+
+  <div class="aigrid">
+    <div>
+      <h4>Название</h4>
+      <div class="chips">{% for n in r.name_ideas or [] %}<span class="chip">{{ n }}</span>{% endfor %}</div>
+      {% if r.banner %}<h4>Баннер</h4><p class="note">{{ r.banner }}</p>{% endif %}
+      {% if r.audience %}<h4>Кто смотрит</h4><p class="note">{{ r.audience }}</p>{% endif %}
+    </div>
+    <div>
+      <h4>Плейлисты</h4>
+      <ul class="ailist">{% for p in r.playlists or [] %}<li><span>{{ p }}</span></li>{% endfor %}</ul>
+    </div>
+  </div>
+
+  {% if r.description_ideas %}
+  <h4>Описание канала</h4>
+  <ol class="ideas">{% for d in r.description_ideas %}<li><span>{{ d }}</span></li>{% endfor %}</ol>
+  {% endif %}
+
+  {% if r.thumbnail_rules %}
+  <h4>Правила обложек</h4>
+  <ul class="ailist ok">{% for t in r.thumbnail_rules %}<li><span>{{ t }}</span></li>{% endfor %}</ul>
+  {% endif %}
+
+  {% if r.limits %}<p class="hint">Чего не хватает: {{ r.limits }}</p>{% endif %}
+  <p class="aifoot">{{ ai.model }} · {{ ai.created_at[:16].replace('T', ' ') }} UTC{% if ai.tokens %} · {{ ai.tokens }} токенов{% endif %}</p>
+</div>
+{% endif %}
+
+{% if rows %}
+<h3 class="sec">Из чего собрано</h3>
+<div class="scroll">
+<table class="res">
+  <thead><tr><th></th><th>Ролик</th><th class="nv">Просмотры</th><th class="nd">Длина</th></tr></thead>
+  <tbody>
+  {% for r in rows %}
+    <tr>
+      <td class="th"><a href="https://youtu.be/{{ r.id }}" target="_blank" rel="noopener">
+        <img src="https://i.ytimg.com/vi/{{ r.id }}/mqdefault.jpg" alt="" loading="lazy"></a></td>
+      <td class="ti"><a href="https://youtu.be/{{ r.id }}" target="_blank" rel="noopener">{{ r.title }}</a>
+        <div class="ch"><a href="/channel/{{ r.channel_id }}">{{ r.channel or 'канал' }}</a>{% if r.is_short %}<span class="tag">shorts</span>{% endif %}</div>
+        <div class="mob">{{ r.views|human }} просм.</div>
+      </td>
+      <td class="n nv">{{ r.views|human }}</td>
+      <td class="n nd">{% if r.duration_s %}{{ r.duration_s // 60 }}:{{ '%02d'|format(r.duration_s % 60) }}{% else %}—{% endif %}</td>
+    </tr>
+  {% endfor %}
+  </tbody>
+</table>
+</div>
+{% endif %}
+{% endblock %}

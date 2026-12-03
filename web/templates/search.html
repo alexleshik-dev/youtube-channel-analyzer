@@ -1,0 +1,275 @@
+{% extends "base.html" %}
+{% block title %}Поиск ниш{% endblock %}
+{% from "_macros.html" import fav_form %}
+{% block content %}
+<p class="modes">
+  <a class="chip {% if mode != 'channels' and mode != 'keywords' %}on{% endif %}" href="/search?q={{ q|urlencode }}&mode=video&age={{ age }}&pages={{ pages }}&locale={{ locale }}">Видео</a>
+  <a class="chip {% if mode == 'channels' %}on{% endif %}" href="/search?q={{ q|urlencode }}&mode=channels&pages={{ pages }}&locale={{ locale }}">Каналы</a>
+  <a class="chip {% if mode == 'keywords' %}on{% endif %}" href="/search?q={{ q|urlencode }}&mode=keywords&locale={{ locale }}">Слова</a>
+</p>
+{% if mode == 'keywords' %}
+  <form method="post" action="/keywords" class="sigform" onsubmit="busy(this, 'Считаю…')">
+    <label>Запрос
+      <input name="seed" value="{{ q }}" placeholder="например: роблокс истории" required>
+    </label>
+    <button class="btn" type="submit">Проверить</button>
+  </form>
+  <p class="hint">Проверка гипотезы до съёмки: есть ли спрос на фразу и занят ли топ сильными каналами. Подсказки это ранг фразы в автодополнении YouTube, а не число запросов в месяц. Приоритеты сравнимы только внутри одного прогона.</p>
+  {% if error %}<p class="err">Не получилось собрать: {{ error }}</p>{% endif %}
+  {% if kw_summary %}<div class="plain"><p>{{ kw_summary }}</p></div>{% endif %}
+  {% if kw_rows %}
+  <div class="scroll">
+  <table class="res">
+    <thead><tr><th></th><th>Фраза</th><th class="nv">Подсказки</th><th class="nh">Сильных в топе</th><th class="nd">Медиана просмотров</th><th class="nd">Подписчики в топе</th><th>Приоритет</th><th class="d">Вывод</th></tr></thead>
+    <tbody>
+    {% for r in kw_rows %}
+      <tr>
+        <td class="th"></td>
+        <td class="ti"><a href="/search?q={{ r.phrase|urlencode }}" target="_blank" rel="noopener">{{ r.phrase }}</a>
+          <div class="mob">подсказки {{ r.demand }}{% if r.strong is not none %} · сильных {{ r.strong }} из {{ r.total }}{% endif %}{% if r.shorts %} · shorts {{ r.shorts }}{% endif %}{% if r.subs_median %} · подписчики ~{{ r.subs_median|human }}{% endif %} · приоритет {{ r.score }}</div>
+        </td>
+        <td class="n nv">{{ r.demand }}</td>
+        <td class="n nh">{{ r.competition }}%</td>
+        <td class="n nd">{{ r.median_views|human if r.median_views else '—' }}</td>
+        <td class="n nd">{{ r.subs_median|human if r.subs_median else '—' }}</td>
+        <td class="n{% if r.score and r.score >= 50 %} hit{% endif %}">{{ r.score }}</td>
+        <td class="n d">{{ r.verdict }}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+  <details class="filters ratiohelp">
+    <summary>Как считается приоритет</summary>
+    <div class="ratiohelp-body">
+      <p><b>Подсказки</b> это насколько высоко фраза стоит в подсказках YouTube по пяти заготовкам. Первая подсказка весит 10, десятая 1, лучшая фраза прогона получает 100. Это ранг внутри прогона, а не число запросов в месяц.</p>
+      <p><b>Сильных в топе</b> это доля обычных роликов с первой страницы, у которых 100 тыс просмотров и больше. Порог абсолютный: такой ролик трудно обойти, чей бы он ни был. Shorts не считаются, это другой формат.</p>
+      <p><b>Подписчики в топе</b> это медиана подписчиков каналов, чьи ролики стоят в выдаче. Она показывает масштаб конкурентов: 40 тыс и 800 тыс это разные задачи при одинаковой занятости.</p>
+      <p><b>Приоритет</b> равен подсказки × (100 − занятость) ÷ 100. Пятьдесят и выше: спрос есть, топ слабый. Двадцать пять и ниже: не лезть.</p>
+      <p>В таблицу попадают только фразы, где запрос стоит целым словом, поэтому мусор из подсказок вроде «автоматически» на запрос «авто» отсекается. Сравнивать приоритет можно только у фраз одного прогона: у другого запроса своя нормировка.</p>
+    </div>
+  </details>
+  {% elif q %}
+    <p class="hint">По этому запросу ещё не считали. Нажми «Проверить», соберём подсказки и посмотрим топ.</p>
+  {% else %}
+    <p class="hint">Введи фразу и нажми «Проверить».</p>
+  {% endif %}
+{% elif mode == 'channels' %}
+  <form method="get" action="/search" class="searchbar">
+    <input type="hidden" name="mode" value="channels">
+    <input type="search" name="q" value="{{ q }}" placeholder="Тема или ниша каналов" autofocus>
+    <select name="locale" aria-label="Язык и регион">
+      <option value="ru" {% if locale == 'ru' %}selected{% endif %}>Русский / Россия</option>
+      <option value="en" {% if locale == 'en' %}selected{% endif %}>English / США</option>
+    </select>
+    <button type="submit">Найти каналы</button>
+  </form>
+  <form method="get" action="/channel/open" class="searchbar">
+    <input type="hidden" name="locale" value="{{ locale }}">
+    <input type="search" name="value" placeholder="Ссылка на канал, @ник или UC..." aria-label="Канал по ссылке">
+    <button type="submit">Открыть канал</button>
+  </form>
+  {% if channel_error %}<p class="err">Не получилось найти канал. Проверь ссылку, @ник или UC...</p>{% endif %}
+  {% if error %}<p class="err">{{ error }}</p>{% endif %}
+  {% if channels %}
+  <p class="hint">Найдено {{ channels|length }} {{ channels|length|plural('канал','канала','каналов') }}. Подписчики из выдачи, подробности по клику на канал. Жми «в избранное», чтобы канал попал во вкладку «Каналы».</p>
+  <div class="scroll">
+  <table class="res">
+    <thead><tr><th></th><th>Канал</th><th class="nv">Подписчики</th><th class="d">В избранное</th></tr></thead>
+    <tbody>
+    {% for c in channels %}
+      <tr>
+        <td class="th">{% if c.avatar %}<img src="{{ c.avatar }}" alt="" loading="lazy" style="width:40px;height:40px;border-radius:50%">{% endif %}</td>
+        <td class="ti">
+          <a href="/channel/{{ c.channel_id }}">{{ c.title }}</a>
+          <div class="ch">{{ c.handle }}</div>
+          {% if c.description %}<div class="mob">{{ c.description[:140] }}</div>{% endif %}
+          <div class="mob">{{ c.subs_text }}</div>
+          <div class="mob">{{ fav_form(c, favs) }}</div>
+        </td>
+        <td class="n nv">{{ c.subs|human if c.subs else '—' }}</td>
+        <td class="n d">{{ fav_form(c, favs) }}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+  {% elif not error and q %}
+    <p class="hint">Каналов по запросу не нашлось. Попробуй другое слово.</p>
+  {% elif not error %}
+    <p class="hint">Введи запрос в строке выше и нажми «Найти каналы», тогда покажу каналы по нише.</p>
+  {% endif %}
+{% else %}
+<form method="get" action="/search">
+<div class="searchbar">
+  <input type="search" name="q" value="{{ q }}" placeholder="Запрос: ниша, тема, слово" autofocus>
+  <input type="hidden" name="mode" value="{{ mode or 'video' }}">
+  <button type="submit" name="refresh" value="1">Собрать выдачу</button>
+</div>
+{% if from_cache %}
+<p class="hint">Выдача из кэша, до 20 минут. <a href="/search?q={{ q|urlencode }}&refresh=1&locale={{ locale }}">Обновить с YouTube</a></p>
+{% endif %}
+
+<details class="filters" {% if not q %}open{% endif %}>
+  <summary>Фильтры{% if active_count %} · применено {{ active_count }}{% endif %}</summary>
+  <div class="fgroup">
+    <h4>Выдача</h4>
+    <div class="fgrid">
+      <label>Язык и регион
+        <select name="locale">
+          <option value="ru" {% if locale == 'ru' %}selected{% endif %}>Русский, Россия</option>
+          <option value="en" {% if locale == 'en' %}selected{% endif %}>English, США</option>
+        </select>
+      </label>
+      <label>Тип
+        <select name="type">
+          <option value="all" {% if type == 'all' %}selected{% endif %}>всё</option>
+          <option value="long" {% if type == 'long' %}selected{% endif %}>обычные видео</option>
+          <option value="short" {% if type == 'short' %}selected{% endif %}>Shorts</option>
+        </select>
+      </label>
+      <label>Сортировка
+        <select name="sort">
+          <option value="views" {% if sort == 'views' %}selected{% endif %}>по просмотрам</option>
+          <option value="ratio" {% if sort == 'ratio' %}selected{% endif %}>по просмотрам к подписчикам</option>
+          <option value="subs" {% if sort == 'subs' %}selected{% endif %}>по подписчикам</option>
+          <option value="duration" {% if sort == 'duration' %}selected{% endif %}>по длительности</option>
+        </select>
+      </label>
+      <label>Период
+        <select name="age">
+          <option value="all" {% if age == 'all' or not age %}selected{% endif %}>всё время</option>
+          <option value="year" {% if age == 'year' %}selected{% endif %}>не старше года</option>
+          <option value="month" {% if age == 'month' %}selected{% endif %}>не старше месяца</option>
+        </select>
+      </label>
+      <label>Страниц выдачи
+        <select name="pages">
+          {% for n in [1,2,3,5] %}<option value="{{ n }}" {% if pages == n %}selected{% endif %}>{{ n }}</option>{% endfor %}
+        </select>
+      </label>
+    </div>
+  </div>
+
+  <div class="fgroup">
+    <h4>Числа</h4>
+    <div class="fgrid">
+      <label>Просмотры
+        <span class="range">
+          <input name="vmin" value="{{ f.vmin }}" inputmode="numeric" placeholder="от">
+          <span>—</span>
+          <input name="vmax" value="{{ f.vmax }}" inputmode="numeric" placeholder="до">
+        </span>
+      </label>
+      <label>Подписчики
+        <span class="range">
+          <input name="smin" value="{{ f.smin }}" inputmode="numeric" placeholder="от">
+          <span>—</span>
+          <input name="smax" value="{{ f.smax }}" inputmode="numeric" placeholder="до">
+        </span>
+      </label>
+      <label>Просмотры к подписчикам
+        <span class="range">
+          <input name="rmin" value="{{ f.rmin }}" inputmode="decimal" placeholder="от">
+          <span>—</span>
+          <input name="rmax" value="{{ f.rmax }}" inputmode="decimal" placeholder="до">
+        </span>
+      </label>
+      <label>Длительность, минут
+        <span class="range">
+          <input name="dmin" value="{{ f.dmin }}" inputmode="decimal" placeholder="от">
+          <span>—</span>
+          <input name="dmax" value="{{ f.dmax }}" inputmode="decimal" placeholder="до">
+        </span>
+      </label>
+    </div>
+  </div>
+
+  <div class="fgroup">
+    <h4>Слова</h4>
+    <div class="fgrid">
+      <label>Минус-слова
+        <input name="minus" value="{{ f.minus }}" placeholder="через запятую">
+      </label>
+      <label>Плюс-слова
+        <input name="plus" value="{{ f.plus }}" placeholder="все должны быть в заголовке">
+      </label>
+    </div>
+  </div>
+  <div class="fbtns">
+    <button type="submit">Применить</button>
+    <a href="/search?q={{ q|urlencode }}" class="reset">Сбросить</a>
+  </div>
+</details>
+</form>
+
+{% if error %}<p class="err">{{ error }}</p>{% endif %}
+
+{% if chips %}
+<div class="chips">
+  {% for c in chips %}<span class="chip">{{ c }}</span>{% endfor %}
+</div>
+{% endif %}
+
+{% include "_ratio_help.html" %}
+<p class="hint">Shorts включены: канал, дату и длительность догружаем отдельно. Одна страница это 12-20 обычных роликов плюс полка Shorts.</p>
+
+{% if summary %}
+<div class="summary">
+  <div><b>{{ summary.total }}</b><span>роликов</span></div>
+  <div><b>{{ summary.median_views|human }}</b><span>типичный ролик</span></div>
+  <div><b>{{ summary.median_ratio|ratio if summary.median_ratio is not none else '—' }}</b><span>типичный обогнал канал</span></div>
+  <div><b>{{ summary.long }} / {{ summary.shorts }}</b><span>длинных / Shorts</span></div>
+  <div><b>{{ summary.top_channels }}</b><span>каналов</span></div>
+</div>
+{% endif %}
+
+{% if rows %}
+<p><a class="btn" href="/results?q={{ q|urlencode }}&locale={{ locale }}">Анализ выборки и структура роликов</a></p>
+<div class="scroll">
+<table class="res">
+  <thead>
+    <tr><th></th><th>Ролик</th><th class="nv">Просмотры</th><th class="nh">Подписчики</th><th class="nr">× к подписчикам</th><th class="nd">Длина</th><th class="d">Когда</th></tr>
+  </thead>
+  <tbody>
+  {% for r in rows %}
+    <tr>
+      <td class="th"><a href="https://youtu.be/{{ r.video_id }}" target="_blank" rel="noopener">
+        {% if r.thumbnail %}<img src="{{ r.thumbnail }}" alt="" loading="lazy">{% endif %}</a></td>
+      <td class="ti">
+        <a href="https://youtu.be/{{ r.video_id }}" target="_blank" rel="noopener">{{ r.title }}</a>
+        <div class="ch">
+          <a href="/channel/{{ r.channel_id }}">{{ r.channel_title or 'канал' }}</a>
+          {% if r.is_short %}<span class="tag">shorts</span>{% endif %}
+          {% if r.channel_id %}
+            {% if r.channel_id in favs %}
+              <span class="mini on" title="в избранном{% if favs[r.channel_id] %}: {{ favs[r.channel_id] }}{% endif %}">в избранном</span>
+            {% else %}
+              <form method="post" action="/channel/{{ r.channel_id }}/favorite" class="inline">
+                <input type="hidden" name="next" value="/search?q={{ q|urlencode }}&pages={{ pages }}&locale={{ locale }}">
+                <button class="mini link" type="submit" title="добавить канал в избранное">+ в избранное</button>
+              </form>
+            {% endif %}
+          {% endif %}
+        </div>
+        <div class="mob">
+          {{ r.views|human }} просм. · {{ r.subs|human }} подп.
+          {% if r.ratio %}· в {{ r.ratio|times }} раза больше подписчиков{% endif %}
+          {% if r.published_text %}· {{ r.published_text }}{% elif r.published_at %}· {{ r.published_at[:10] }}{% endif %}
+        </div>
+      </td>
+      <td class="n nv">{{ r.views|human }}</td>
+      <td class="n nh">{{ r.subs|human }}</td>
+      <td class="n nr{% if r.ratio and r.ratio >= 1 %} hit{% endif %}">{{ r.ratio|ratio }}</td>
+      <td class="n nd">{% if r.duration_s %}{{ (r.duration_s // 60) }}:{{ '%02d'|format(r.duration_s % 60) }}{% else %}—{% endif %}</td>
+      <td class="n d">{{ r.published_text or (r.published_at[:10] if r.published_at else '—') }}</td>
+    </tr>
+  {% endfor %}
+  </tbody>
+</table>
+</div>
+{% elif q and not error %}
+<p class="hint">Ничего не прошло фильтры. Попробуй ослабить условия.</p>
+{% endif %}
+{% endif %}
+{% endblock %}

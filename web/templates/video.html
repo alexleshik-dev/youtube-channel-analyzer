@@ -1,0 +1,95 @@
+{% extends "base.html" %}
+{% block title %}{{ meta.title }}{% endblock %}
+{% block content %}
+<div class="vhead">
+  <a href="https://youtu.be/{{ meta.id }}" target="_blank" rel="noopener">
+    <img src="https://i.ytimg.com/vi/{{ meta.id }}/mqdefault.jpg" alt=""></a>
+  <div>
+    <h1>{{ meta.title }}</h1>
+    <p class="hint">
+      <a href="/channel/{{ meta.channel_id }}">{{ meta.channel or 'канал' }}</a>
+      · {{ meta.subs|human }} подписчиков
+      · {{ meta.views|human }} просмотров
+      {% if meta.ratio %}· {{ meta.ratio|ratio }} к подписчикам{% endif %}
+      {% if meta.duration_s %}· {{ meta.duration_s // 60 }} мин{% endif %}
+    </p>
+    <form method="post" action="/video/{{ meta.id }}/analyze"
+          onsubmit="busy(this, 'Читаю субтитры…')">
+      <button class="btn" type="submit">{{ 'Пересобрать разбор' if ai else 'Разобрать содержание' }}</button>
+    </form>
+    <p class="hint" style="margin-top:8px">Разбор читает субтитры целиком и привязывает каждый приём к таймкоду. 20-50 секунд.</p>
+  </div>
+</div>
+
+{% if error == 'nosubs' %}<p class="err">Субтитров нет: ролик без речи или автор их закрыл.</p>{% endif %}
+{% if error and error != 'nosubs' %}<p class="err">Не получилось: {{ error }}</p>{% endif %}
+
+{% if ai %}
+{% set r = ai.result %}
+<section class="card aicard" id="analysis">
+  <h3>Как устроен ролик</h3>
+  {% if r.hook %}
+  <div class="aigrid">
+    <div>
+      <h4>Первые 15 секунд</h4>
+      <p class="note">{{ r.hook.what }}</p>
+      <p class="note"><b>Почему держит:</b> {{ r.hook.why }}</p>
+    </div>
+    <div>
+      <h4>Что обещают и когда</h4>
+      <p class="note">{{ r.promise.what }}</p>
+      <p class="note"><b>Обещание звучит:</b> {{ r.promise.at }}</p>
+      {% if r.hook.reuse %}<p class="note"><b>Как переснять:</b> {{ r.hook.reuse }}</p>{% endif %}
+    </div>
+  </div>
+  {% endif %}
+
+  {% if r.structure %}
+  <h4>Структура по таймкодам</h4>
+  <div class="scroll">
+  <table class="res">
+    <thead><tr><th class="nv">Время</th><th>Что происходит</th><th class="d">Роль</th></tr></thead>
+    <tbody>
+    {% for b in r.structure %}
+      <tr>
+        <td class="n nv"><a href="https://youtu.be/{{ meta.id }}?t={{ b.at.split(':')[0]|int * 60 + b.at.split(':')[1]|int }}" target="_blank" rel="noopener">{{ b.at }}</a></td>
+        <td class="ti">{{ b.beat }}</td>
+        <td class="n d">{{ b.role }}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+  {% endif %}
+
+  {% if r.retention %}
+  <h4>Приёмы удержания</h4>
+  <ul class="ailist ok">{% for x in r.retention %}<li><span>{{ x }}</span></li>{% endfor %}</ul>
+  {% endif %}
+  {% if r.cta %}<p class="note"><b>Призыв:</b> {{ r.cta }}</p>{% endif %}
+  {% if r.weak %}
+  <h4>Где провисает</h4>
+  <ul class="ailist bad">{% for x in r.weak %}<li><span>{{ x }}</span></li>{% endfor %}</ul>
+  {% endif %}
+  {% if r.outline %}
+  <h4>Каркас своего ролика</h4>
+  <ol class="ideas">{% for x in r.outline %}<li><b>{{ x }}</b></li>{% endfor %}</ol>
+  {% endif %}
+  <p class="aifoot">{{ ai.model }} · {{ ai.created_at[:16].replace('T', ' ') }} UTC{% if ai.tokens %} · {{ ai.tokens }} токенов{% endif %}</p>
+</section>
+{% endif %}
+
+{% if transcript %}
+<section class="card" id="text" style="margin-top:14px">
+  <h3>Полный текст ролика</h3>
+  <p class="hint">{{ transcript|length }} {{ transcript|length|plural('абзац','абзаца','абзацев') }}{% if tr_meta.auto %} · авто-субтитры, возможны ошибки распознавания{% endif %}{% if tr_meta.fetched_at %} · скачано {{ tr_meta.fetched_at[:16].replace('T', ' ') }}{% endif %}. Время в начале абзаца открывает ролик с этого места.</p>
+  <div class="ttext">
+    {% for p in transcript %}
+      <p class="tline"><a href="https://youtu.be/{{ meta.id }}?t={{ p.t }}" target="_blank" rel="noopener">{{ p.t // 60 }}:{{ '%02d'|format(p.t % 60) }}</a>{{ p.text }}</p>
+    {% endfor %}
+  </div>
+</section>
+{% else %}
+<p class="hint">Субтитров нет, поэтому текста ролика тоже нет.</p>
+{% endif %}
+{% endblock %}

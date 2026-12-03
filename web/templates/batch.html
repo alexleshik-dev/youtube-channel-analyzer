@@ -1,0 +1,69 @@
+{% extends "base.html" %}
+{% block title %}{{ b.title }}{% endblock %}
+{% block content %}
+<h1 class="ptitle">{{ b.title }}</h1>
+<p class="hint">{{ ids|length }} {{ ids|length|plural('канал', 'канала', 'каналов') }} · {{ total }} {{ total|plural('ролик', 'ролика', 'роликов') }} в базе · пачка от {{ b.created_at[:10] }}</p>
+
+{% set what = "пачки" %}
+{% include "_plain.html" %}
+
+{% include "_ratio_help.html" %}
+
+<form method="get" action="/batch/{{ b.id }}" class="sortbar">
+  <label>Сортировка
+    <select name="sort" onchange="this.form.submit()">
+      <option value="ratio" {% if sort == 'ratio' %}selected{% endif %}>во сколько раз больше подписчиков</option>
+      <option value="views" {% if sort == 'views' %}selected{% endif %}>по просмотрам</option>
+      <option value="date" {% if sort == 'date' %}selected{% endif %}>по свежести</option>
+    </select>
+  </label>
+</form>
+
+<div class="scroll">
+<table class="res">
+  <thead><tr><th></th><th>Ролик</th><th class="nv">Просмотры</th><th class="nh">× к подписчикам</th><th class="d">Когда</th></tr></thead>
+  <tbody>
+  {% for r in rows %}
+    <tr>
+      <td class="th"><a href="https://youtu.be/{{ r.id }}" target="_blank" rel="noopener">
+        <img src="https://i.ytimg.com/vi/{{ r.id }}/mqdefault.jpg" alt="" loading="lazy"></a></td>
+      <td class="ti">
+        <a href="https://youtu.be/{{ r.id }}" target="_blank" rel="noopener">{{ r.title }}</a>
+        <div class="ch"><a href="/channel/{{ r.channel_id }}">{{ r.channel_title or 'канал' }}</a>
+          {% if r.is_short %}<span class="tag">shorts</span>{% endif %}</div>
+        <a class="mini" href="/video/{{ r.id }}">разбор содержания</a>
+        <div class="mob">{{ r.views|human }} просм.{% if r.ratio %} · в {{ r.ratio|times }} раза больше подписчиков{% endif %} · {{ r.when }}</div>
+      </td>
+      <td class="n nv">{{ r.views|human }}</td>
+      <td class="n nh{% if r.ratio and r.ratio >= 1 %} hit{% endif %}" title="во сколько раз просмотров больше, чем подписчиков">{{ r.ratio|ratio }}</td>
+      <td class="n d">{{ r.when }}</td>
+    </tr>
+  {% endfor %}
+  </tbody>
+</table>
+</div>
+{% if not rows %}<p class="hint">Роликов не нашлось. Открой канал по одному и проверь, что он отдаёт видео.</p>{% endif %}
+
+<p><a class="btn" href="/results?batch={{ b.id }}">Анализ выборки и структура роликов</a></p>
+
+<h3 class="sec">Каналы по отдельности</h3>
+<p class="hint">Общая медиана смешивает каналы: у кого больше роликов в базе, тот сильнее влияет. Здесь каждый сам за себя, сортировка по коэффициенту.</p>
+<div class="scroll">
+<table class="res">
+  <thead><tr><th>Канал</th><th class="nv">Подписчики</th><th class="nh">Роликов</th><th class="nd">Типичный ролик</th><th>× к подписчикам</th></tr></thead>
+  <tbody>
+  {% for c in channels %}
+    <tr>
+      <td class="ti"><a href="/channel/{{ c.id }}">{{ c.title or c.id }}</a>
+        <div class="mob">{{ c.subs|human }} подп. · {{ c.n }} рол. · типичный {{ c.median_views|human }} · в {{ c.median_ratio|times }} раза больше подписчиков</div>
+      </td>
+      <td class="n nv">{{ c.subs|human }}</td>
+      <td class="n nh">{{ c.n }}</td>
+      <td class="n nd">{{ c.median_views|human }}</td>
+      <td class="n{% if c.median_ratio and c.median_ratio >= 1 %} hit{% endif %}">{{ c.median_ratio|ratio }}</td>
+    </tr>
+  {% endfor %}
+  </tbody>
+</table>
+</div>
+{% endblock %}

@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}Поиск ниш{% endblock %}</title>
+  <link rel="stylesheet" href="/static/app.css?v=7">
+</head>
+<body>
+  <header class="top">
+    <a class="brand" href="/search">YouTube Разбор</a>
+    {% if page != 'login' %}<nav>
+      <a href="/search" class="{% if page == 'search' %}on{% endif %}">Поиск</a>
+      <a href="/channels" class="{% if page == 'channels' %}on{% endif %}">Каналы</a>
+      <a href="/batch" class="{% if page == 'batch' %}on{% endif %}">Сравнение</a>
+      <a href="/niche" class="{% if page == 'niche' %}on{% endif %}">Ниша</a>
+      <a href="/outliers" class="{% if page == 'outliers' %}on{% endif %}">Аутлаеры</a>
+      <a href="/logout" class="out">Выйти</a>
+    </nav>{% endif %}
+  </header>
+  <main>
+    {% block content %}{% endblock %}
+  </main>
+  <footer class="bot">Собрано на InnerTube. Цифры живые, обновляются при каждом поиске.</footer>
+  <script>
+    // Кнопку гасим уже после отправки: выключить её в onclick значит отменить саму отправку.
+    function busy(form, text) {
+      setTimeout(function () {
+        var b = form.querySelector('button[type=submit]') || form.querySelector('button');
+        if (b) { b.disabled = true; b.textContent = text; }
+      }, 0);
+    }
+    function showCopyBox(text) {
+      var box = document.createElement('div');
+      box.className = 'copybox';
+      var ta = document.createElement('textarea');
+      ta.readOnly = true; ta.value = text;
+      var close = document.createElement('button');
+      close.className = 'btn'; close.textContent = 'Закрыть';
+      close.onclick = function () { document.body.removeChild(box); };
+      box.appendChild(ta); box.appendChild(close);
+      document.body.appendChild(box);
+      ta.focus(); ta.select();
+    }
+    async function copyDigest(btn, url) {
+      var label = btn.textContent;
+      btn.disabled = true; btn.textContent = 'Собираю…';
+      try {
+        var text = await (await fetch(url)).text();
+        var ok = false;
+        try { await navigator.clipboard.writeText(text); ok = true; } catch (e) {}
+        if (!ok) {
+          var ta = document.createElement('textarea');
+          ta.value = text; ta.style.position = 'fixed'; ta.style.opacity = '0';
+          document.body.appendChild(ta); ta.select();
+          try { ok = document.execCommand('copy'); } catch (e) {}
+          document.body.removeChild(ta);
+        }
+        btn.textContent = ok ? 'Скопировано, ' + text.length + ' знаков' : 'Скопируй из окна';
+        if (!ok) showCopyBox(text);
+      } catch (e) { btn.textContent = 'Не получилось'; }
+      setTimeout(function () { btn.textContent = label; btn.disabled = false; }, 2500);
+    }
+  </script>
+</body>
+</html>

@@ -1,0 +1,65 @@
+{% extends "base.html" %}
+{% block title %}Аутлаеры — YTQ{% endblock %}
+{% block content %}
+<h1>Аутлаеры</h1>
+<p class="hint">
+  Видео, которое набрало аномально больше медианы своего канала (score = просмотры / медиана последних 15
+  роликов канала) или VPH выше 1% подписчиков за час. Это готовые темы для конвейера: бакет
+  <b>hype</b> — хайп (до 14 дней), <b>evergreen</b> — вечнозелёный спрос (30+ дней).
+  Обновление: крон ежедневно в 06:20 МСК, отчёт <code>work/outliers_report.md</code>.
+</p>
+
+<div class="meta">
+  <span>Аутлаеров: <b>{{ rows|length }}</b></span>
+  <span>Транскриптов в базе: <b>{{ n_transcripts }}</b></span>
+  <span>Структур разобрано: <b>{{ n_structures }}</b></span>
+  {% if last_run %}<span>Последний прогон: <b>{{ last_run }}</b> МСК</span>{% endif %}
+</div>
+
+{% if rows %}
+<table class="tbl">
+  <thead><tr>
+    <th>Видео</th><th>Канал</th><th>score</th><th>VPH</th><th>vph/subs</th>
+    <th>сабов</th><th>возраст</th><th>бакет</th><th>фреймворк</th>
+  </tr></thead>
+  <tbody>
+  {% for r in rows %}
+  <tr>
+    <td><a href="https://youtu.be/{{ r.video_id }}" target="_blank">{{ r.title[:60] }}</a></td>
+    <td>{{ r.channel_title }}</td>
+    <td><b>{{ r.outlier_score }}</b></td>
+    <td>{{ r.vph }}/ч</td>
+    <td>{{ r.vph_to_subs }}</td>
+    <td>{{ human(r.subs) }}</td>
+    <td>{{ r.age_days }}д</td>
+    <td><span class="badge {{ r.bucket }}">{{ r.bucket }}</span></td>
+    <td>
+      {% if r.framework %}<span class="badge fw">{{ r.framework }}</span>
+      {% elif r.transcript_lang %}<span class="badge dim">транскрипт {{ r.transcript_lang }}</span>
+      {% else %}—{% endif %}
+    </td>
+  </tr>
+  {% endfor %}
+  </tbody>
+</table>
+{% else %}
+<p>Аутлаеров при текущих порогах нет. Пороги: score ≥ 3.0, VPH ≥ 30/ч. Крон в 06:20 пересчитает.</p>
+{% endif %}
+
+{% if structures %}
+<h2>Разбор структур аутлаеров (для анти-слоп слоя конвейера)</h2>
+<table class="tbl">
+  <thead><tr><th>Видео</th><th>Фреймворк</th><th>Хук первых 30 сек</th><th>Приёмы</th></tr></thead>
+  <tbody>
+  {% for s in structures %}
+  <tr>
+    <td>{{ s.video_id }}</td>
+    <td><span class="badge fw">{{ s.framework or '—' }}</span></td>
+    <td class="small">{{ s.hook_summary[:180] if s.hook_summary else '—' }}</td>
+    <td class="small">{{ s.devices[:120] if s.devices else '—' }}</td>
+  </tr>
+  {% endfor %}
+  </tbody>
+</table>
+{% endif %}
+{% endblock %}

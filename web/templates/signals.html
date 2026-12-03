@@ -1,0 +1,84 @@
+{% extends "base.html" %}
+{% block title %}Сигналы{% endblock %}
+{% block content %}
+<h1 class="ptitle">Сигналы</h1>
+<p class="hint">Следим за каналом и говорим в ленте, когда ролик набирает порог за первые минуты. Пока ролик разгоняется, тема ещё горячая.</p>
+
+{% if error == 'channel' %}<p class="err">Не нашёл такой канал. Дай ссылку, @ник или id.</p>{% endif %}
+{% if error == 'numbers' %}<p class="err">Порог и окно должны быть числами.</p>{% endif %}
+{% if added %}<p class="okmsg">Сигнал добавлен.</p>{% endif %}
+
+<form method="post" action="/signals" class="sigform" onsubmit="busy(this, 'Добавляю…')">
+  <label>Канал
+    <input name="channel" placeholder="Ссылка на канал или @ник" required>
+  </label>
+  <label>Просмотров
+    <input name="min_views" type="number" min="100" step="100" value="3000" required>
+  </label>
+  <label>За сколько минут
+    <select name="window_min">
+      <option value="30">30</option>
+      <option value="60" selected>60</option>
+      <option value="180">180</option>
+      <option value="360">360</option>
+    </select>
+  </label>
+  <button class="btn" type="submit">Добавить сигнал</button>
+</form>
+
+{% if configs and not last_run %}
+<p class="warn">Воркер ещё ни разу не опрашивал каналы. Без него сигналы не сработают.</p>
+{% endif %}
+
+<h3 class="sec">Настройки</h3>
+<div class="scroll">
+<table class="res">
+  <thead><tr><th>Канал</th><th class="nv">Условие</th><th class="nh">Сработало</th><th class="nd">Опрос</th><th></th></tr></thead>
+  <tbody>
+  {% for c in configs %}
+    <tr class="{% if not c.active %}dim{% endif %}">
+      <td class="ti"><a href="/channel/{{ c.channel_id }}">{{ c.title or c.channel_id }}</a>
+        <div class="mob">{{ c.min_views|human }} просм. за {{ c.window_min }} мин · сработало {{ c.hits }}</div>
+      </td>
+      <td class="n nv">{{ c.min_views|human }} за {{ c.window_min }} мин</td>
+      <td class="n nh">{{ c.hits }}</td>
+      <td class="n nd">{{ c.last_polled[:16].replace('T', ' ') if c.last_polled else '—' }}</td>
+      <td class="acts">
+        <form method="post" action="/signals/{{ c.id }}/toggle" class="inline">
+          <button class="linkbtn" type="submit">{% if c.active %}пауза{% else %}включить{% endif %}</button>
+        </form>
+        <form method="post" action="/signals/{{ c.id }}/delete" class="inline"
+              onsubmit="return confirm('Удалить сигнал по этому каналу?');">
+          <button class="linkbtn bad" type="submit">удалить</button>
+        </form>
+      </td>
+    </tr>
+  {% endfor %}
+  </tbody>
+</table>
+</div>
+{% if not configs %}<p class="hint">Пока ни одного сигнала. Добавь канал, за которым хочешь следить.</p>{% endif %}
+
+<h3 class="sec">Сработали</h3>
+<div class="scroll">
+<table class="res">
+  <thead><tr><th>Ролик</th><th class="nv">Просмотры</th><th class="nh">Скорость</th><th class="d">Когда</th></tr></thead>
+  <tbody>
+  {% for f in fired %}
+    <tr>
+      <td class="th"><a href="https://youtu.be/{{ f.video_id }}" target="_blank" rel="noopener">
+        <img src="https://i.ytimg.com/vi/{{ f.video_id }}/mqdefault.jpg" alt="" loading="lazy"></a></td>
+      <td class="ti"><a href="https://youtu.be/{{ f.video_id }}" target="_blank" rel="noopener">{{ f.title }}</a>
+        <div class="ch"><a href="/channel/{{ f.channel_id }}">{{ f.ch_title or 'канал' }}</a> · условие {{ f.min_views|human }} за {{ f.window_min }} мин</div>
+        <div class="mob">{{ f.views_at|human }} просм.{% if f.vph %} · {{ f.vph|human }} в час{% endif %} · {{ f.fired_at[:16].replace('T', ' ') }}</div>
+      </td>
+      <td class="n nv">{{ f.views_at|human }}</td>
+      <td class="n nh">{% if f.vph %}{{ f.vph|human }}/ч{% else %}—{% endif %}</td>
+      <td class="n d">{{ f.fired_at[:16].replace('T', ' ') }}</td>
+    </tr>
+  {% endfor %}
+  </tbody>
+</table>
+</div>
+{% if not fired %}<p class="hint">Сигналов пока не было. Это нормально: срабатывают только ролики, которые быстро набирают порог.</p>{% endif %}
+{% endblock %}

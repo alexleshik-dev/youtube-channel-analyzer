@@ -1,0 +1,320 @@
+{% extends "base.html" %}
+{% block title %}{{ ch.title if ch else 'Канал' }}{% endblock %}
+{% block content %}
+{% if error %}<p class="err">{{ error }}</p>{% endif %}
+
+<div class="chead">
+  <div>
+    <h1>{{ ch.title if ch else cid }}</h1>
+    <div class="hint">{{ cid }}</div>
+  </div>
+  <div class="cstats">
+    <div><b>{{ ch.subs|human if ch else '—' }}</b><span>подписчиков</span></div>
+    <div><b>{{ ch.total_views|human if ch else '—' }}</b><span>всего просмотров</span></div>
+    <div><b>{{ total_videos }}</b><span>роликов в базе</span></div>
+    <div><b>{{ avg_views|human }}</b><span>типичный ролик</span></div>
+  </div>
+  <div class="cbtns">
+    {% if ch and ch.favorite %}
+      <form method="post" action="/channel/{{ cid }}/folder" class="inline">
+        <input name="folder" value="{{ ch.folder or '' }}" placeholder="папка: роблокс, авто" list="folders" class="tiny">
+        <button class="btn ghost" type="submit">Сохранить папку</button>
+      </form>
+      <form method="post" action="/channel/{{ cid }}/unfavorite" class="inline"
+            onsubmit="return confirm('Убрать канал из избранного?')">
+        <button class="btn ghost" type="submit">Убрать из избранного</button>
+      </form>
+      <datalist id="folders">
+        {% for f in all_folders %}<option value="{{ f }}">{% endfor %}
+      </datalist>
+    {% else %}
+      <form method="post" action="/channel/{{ cid }}/favorite" class="inline">
+        <input name="folder" placeholder="папка (не обязательно)" list="folders" class="tiny">
+        <button class="btn" type="submit">В избранное</button>
+      </form>
+      <datalist id="folders">
+        {% for f in all_folders %}<option value="{{ f }}">{% endfor %}
+      </datalist>
+    {% endif %}
+    <a class="btn" href="/channel/{{ cid }}?refresh=1">Обновить данные</a>
+    <button class="btn ghost" type="button" onclick="copyDigest(this, '/channel/{{ cid }}/digest')">Скопировать всё для нейросети</button>
+    <a class="mini" href="/channel/{{ cid }}/digest?download=1">скачать .txt</a>
+    {% if sig %}
+      <span class="hint">Слежу: {% for s in sig %}от {{ s.min_views|human }} за {{ s.window_min }} мин{% if not s.active %} (пауза){% endif %}{% if not loop.last %}, {% endif %}{% endfor %}</span>
+      <a class="btn ghost" href="/signals">Настроить сигналы</a>
+    {% else %}
+      <form method="post" action="/signals" class="inline">
+        <input type="hidden" name="channel" value="{{ cid }}">
+        <input type="hidden" name="min_views" value="3000">
+        <input type="hidden" name="window_min" value="60">
+        <input type="hidden" name="next" value="/channel/{{ cid }}">
+        <button class="btn ghost" type="submit">Следить за роликами</button>
+      </form>
+    {% endif %}
+    {% if not similar %}<a class="btn ghost" href="/channel/{{ cid }}?similar=1#similar">Похожие каналы</a>{% endif %}
+    <a class="btn ghost" href="https://www.youtube.com/channel/{{ cid }}" target="_blank" rel="noopener">Открыть на YouTube</a>
+  </div>
+</div>
+
+{% if similar %}
+<section class="card" id="similar">
+  <h3>Похожие каналы</h3>
+  <p class="hint">Ищем по ключевым словам канала, а если их нет, по названию.</p>
+  {% if similar_error %}
+    <p class="err">Не получилось найти похожие каналы. Обнови страницу позже.</p>
+  {% elif similar_rows %}
+    <div class="chips">
+      {% for c in similar_rows %}
+        <a class="chip" href="/channel/{{ c.channel_id }}">{{ c.title }}{% if c.subs %} · {{ c.subs|human }} подп.{% endif %}</a>
+      {% endfor %}
+    </div>
+  {% else %}
+    <p class="hint">Похожих каналов не нашлось. У этого канала мало ключевых слов для поиска.</p>
+  {% endif %}
+</section>
+{% endif %}
+
+<div class="cards">
+  <section class="card">
+    <h3>Просмотры роликов по дате выхода</h3>
+    {{ charts.timeline|safe }}
+  </section>
+  <section class="card">
+    <h3>Средние просмотры по часам (МСК){% if best_hour is not none %} · лучше в {{ '%02d'|format(best_hour) }}:00{% endif %}</h3>
+    {{ charts.hours|safe }}
+  </section>
+  <section class="card">
+    <h3>Средние просмотры по дням недели</h3>
+    {{ charts.days|safe }}
+  </section>
+  <section class="card">
+    <h3>Рост канала</h3>
+    {% if charts.growth %}{{ charts.growth|safe }}
+    {% else %}<p class="hint">Накопится после пары опросов канала. Каждый опрос пишет снимок подписчиков и просмотров.</p>{% endif %}
+  </section>
+</div>
+
+{% set what = "канала" %}{% set total = total_videos %}
+{% include "_plain.html" %}
+
+<h3 class="sec">Разбор с ИИ</h3>
+<section class="card aicard" id="ai">
+  <div class="aihead">
+    <div>
+      <h3>Что модель видит в цифрах</h3>
+      <p class="hint">Смотрит ролики, медианы и соотношение просмотров к подписчикам. Считает 10-20 секунд.</p>
+    </div>
+    <form method="post" action="/channel/{{ cid }}/analyze" class="aiform"
+          onsubmit="busy(this, 'Считаю…')">
+      <button class="btn" type="submit">{{ 'Обновить разбор' if ai else 'Разобрать с ИИ' }}</button>
+    </form>
+  </div>
+
+  {% if ai_error == 'no_data' %}
+    <p class="err">Пока недостаточно роликов с датой и просмотрами. Нажми «Обновить данные» и попробуй снова.</p>
+  {% elif ai_error %}<p class="err">Модель не ответила: {{ ai_error }}</p>{% endif %}
+
+  {% if ai %}
+    {% set r = ai.result %}
+    {% if r.verdict %}<p class="verdict">{{ r.verdict }}</p>{% endif %}
+    <div class="aigrid">
+      <div>
+        <h4>Что работает</h4>
+        <ul class="ailist ok">
+          {% for i in r.what_works or [] %}<li><b>{{ i.pattern }}</b><span>{{ i.proof }}</span></li>{% endfor %}
+        </ul>
+      </div>
+      <div>
+        <h4>Что не работает</h4>
+        <ul class="ailist bad">
+          {% for i in r.what_fails or [] %}<li><b>{{ i.pattern }}</b><span>{{ i.proof }}</span></li>{% endfor %}
+        </ul>
+      </div>
+    </div>
+    {% if r.ideas %}
+    <h4>Что снимать дальше</h4>
+    <ol class="ideas">
+      {% for i in r.ideas %}<li><b>{{ i.title }}</b><span>{{ i.why }}</span>{% if i.proof %}<em>{{ i.proof }}</em>{% endif %}</li>{% endfor %}
+    </ol>
+    {% endif %}
+    {% if r.titles %}
+    <h4>Заголовки под первую идею</h4>
+    <div class="chips">{% for t in r.titles %}<span class="chip">{{ t }}</span>{% endfor %}</div>
+    {% endif %}
+    {% if r.limits %}<p class="hint">Чего не хватает в данных: {{ r.limits }}</p>{% endif %}
+    <p class="aifoot">{{ ai.model }} · {{ ai.created_at[:16].replace('T', ' ') }} UTC{% if ai.tokens %} · {{ ai.tokens }} токенов{% endif %}</p>
+  {% endif %}
+</section>
+
+<h3 class="sec">Оформление канала</h3>
+<section class="card aicard" id="audit">
+  <div class="aihead">
+    <div>
+      <h3>Аудит названия, описания и аватарки</h3>
+      <p class="hint">Модель читает описание и ключевые слова, смотрит аватар и сильные обложки. Считает 15-30 секунд.</p>
+    </div>
+    <form method="post" action="/channel/{{ cid }}/audit"
+          onsubmit="busy(this, 'Смотрю…')">
+      <button class="btn" type="submit">{{ 'Обновить аудит' if audit else 'Проверить оформление' }}</button>
+    </form>
+  </div>
+  {% if audit_error == 'no_data' %}
+    <p class="err">Для аудита нужно минимум 3 ролика с датой и просмотрами. Сначала обнови данные канала.</p>
+  {% elif audit_error %}<p class="err">Не получилось: {{ audit_error }}</p>{% endif %}
+  {% if audit %}
+    {% set r = audit.result %}
+    {% if r.verdict %}<p class="verdict">{{ r.verdict }}</p>{% endif %}
+    <div class="aigrid">
+      <div>
+        <h4>Название</h4>
+        <p class="note">{{ r.name.problems }}</p>
+        <div class="chips">{% for i in r.name.ideas or [] %}<span class="chip">{{ i }}</span>{% endfor %}</div>
+      </div>
+      <div>
+        <h4>Ключевые слова</h4>
+        <div class="chips">{% for k in r.keywords or [] %}<span class="chip">{{ k }}</span>{% endfor %}</div>
+        {% if r.avatar %}<p class="note" style="margin-top:10px"><b>Аватарка:</b> {{ r.avatar }}</p>{% endif %}
+      </div>
+    </div>
+    {% if r.description %}
+    <h4>Описание</h4>
+    <p class="note">{{ r.description.problems }}</p>
+    <ol class="ideas">{% for d in r.description.ideas or [] %}<li><span>{{ d }}</span></li>{% endfor %}</ol>
+    {% endif %}
+    {% if r.priorities %}
+    <h4>С чего начать</h4>
+    <ol class="ideas">{% for p in r.priorities %}<li><b>{{ p }}</b></li>{% endfor %}</ol>
+    {% endif %}
+    {% if r.limits %}<p class="hint">Предел разбора: {{ r.limits }}</p>{% endif %}
+    <p class="aifoot">{{ audit.model }} · {{ audit.created_at[:16].replace('T', ' ') }} UTC{% if audit.tokens %} · {{ audit.tokens }} токенов{% endif %} · баннер YouTube не отдаёт, посмотри его глазами</p>
+  {% endif %}
+</section>
+
+<h3 class="sec">Обложки</h3>
+<section class="card aicard" id="thumbs">
+  <div class="aihead">
+    <div>
+      <h3>Что общего у сильных обложек и чем отличаются слабые</h3>
+      <p class="hint">Модель смотрит по {{ thumb_pick[0]|length }} {{ thumb_pick[0]|length|plural('обложке','обложки','обложек') }} из каждой группы вместе с цифрами. Считает 20-40 секунд.</p>
+    </div>
+    <form method="post" action="/channel/{{ cid }}/thumbs"
+          onsubmit="busy(this, 'Смотрю…')">
+      <button class="btn" type="submit">{{ 'Обновить разбор обложек' if thumbs else 'Разобрать обложки' }}</button>
+    </form>
+  </div>
+
+  {% if thumb_error == 'no_data' %}
+    <p class="err">Для разбора обложек нужно минимум 4 ролика с датой и просмотрами. Сначала обнови данные канала.</p>
+  {% elif thumb_error %}<p class="err">Не получилось: {{ thumb_error }}</p>{% endif %}
+
+  {% if thumb_pick[0] %}
+  <div class="thumbrow">
+    <h4>Сильные</h4>
+    <div class="thumbgrid">
+      {% for v in thumb_pick[0] %}
+      <a class="thumb" href="https://youtu.be/{{ v.id }}" target="_blank" rel="noopener">
+        <img src="https://i.ytimg.com/vi/{{ v.id }}/mqdefault.jpg" alt="" loading="lazy">
+        <span>{{ v.views|human }} просмотров · {{ v.x|ratio }}</span>
+      </a>{% endfor %}
+    </div>
+  </div>
+  <div class="thumbrow">
+    <h4>Слабые</h4>
+    <div class="thumbgrid">
+      {% for v in thumb_pick[1] %}
+      <a class="thumb" href="https://youtu.be/{{ v.id }}" target="_blank" rel="noopener">
+        <img src="https://i.ytimg.com/vi/{{ v.id }}/mqdefault.jpg" alt="" loading="lazy">
+        <span>{{ v.views|human }} просмотров · {{ v.x|ratio }}</span>
+      </a>{% endfor %}
+    </div>
+  </div>
+  {% endif %}
+
+  {% if thumbs %}
+    {% set r = thumbs.result %}
+    <div class="aigrid">
+      <div>
+        <h4>Работает на обложках</h4>
+        <ul class="ailist ok">
+          {% for i in r.hits or [] %}<li><b>{{ i.pattern }}</b><span>{{ i.proof }}</span></li>{% endfor %}
+        </ul>
+      </div>
+      <div>
+        <h4>Мешает</h4>
+        <ul class="ailist bad">
+          {% for i in r.flops or [] %}<li><b>{{ i.pattern }}</b><span>{{ i.proof }}</span></li>{% endfor %}
+        </ul>
+      </div>
+    </div>
+    {% if r.fixes %}
+    <h4>Что переделать</h4>
+    <ul class="ailist">
+      {% for f in r.fixes %}<li><b>{{ f.video }}</b><span>{{ f.what }}</span></li>{% endfor %}
+    </ul>
+    {% endif %}
+    {% if r.text_rules %}
+    <h4>Правила текста на обложке</h4>
+    <div class="chips">{% for t in r.text_rules %}<span class="chip">{{ t }}</span>{% endfor %}</div>
+    {% endif %}
+    {% if r.next_three %}
+    <h4>Идеи под следующие ролики</h4>
+    <ol class="ideas">{% for t in r.next_three %}<li><b>{{ t }}</b></li>{% endfor %}</ol>
+    {% endif %}
+    {% if r.limits %}<p class="hint">Технический предел: {{ r.limits }}</p>{% endif %}
+    <p class="aifoot">{{ thumbs.model }} · {{ thumbs.created_at[:16].replace('T', ' ') }} UTC{% if thumbs.tokens %} · {{ thumbs.tokens }} токенов{% endif %}</p>
+
+    <div class="promptbox">
+      <h4>Промпт для новой обложки</h4>
+      <p class="hint">Смотрит на сильные обложки канала и повторяет их стиль и схему кадра, сюжет придумывает свой под твою тему. Тему можно не писать.</p>
+      <form method="post" action="/channel/{{ cid }}/thumb_prompt" class="sigform" onsubmit="busy(this, 'Пишу…')">
+        <label>Тема ролика
+          <input name="topic" placeholder="например: почему японские авто дешевле" maxlength="200">
+        </label>
+        <button class="btn" type="submit">{{ 'Новый промпт' if tprompt else 'Сгенерировать промпт' }}</button>
+      </form>
+      {% if tprompt %}
+        {% set p = tprompt.result %}
+        <textarea class="promptout" readonly rows="6">{{ p.prompt }}</textarea>
+        {% if p.style %}<p class="hint">Стиль канала: {{ p.style }}</p>{% endif %}
+        {% if p.negative %}<p class="hint">Негатив: {{ p.negative }}</p>{% endif %}
+        {% if p.zones %}<p class="hint">{{ p.zones }}</p>{% endif %}
+        {% if p.ru %}<details><summary>По-русски</summary><p class="hint">{{ p.ru }}</p></details>{% endif %}
+        {% if p.why %}<details><summary>Почему так</summary>
+          <ul class="ailist">{% for w in p.why %}<li>{{ w if w is string else w|join(' — ') }}</li>{% endfor %}</ul>
+        </details>{% endif %}
+        <p class="aifoot">{{ tprompt.model }} · {{ tprompt.created_at[:16].replace('T', ' ') }} UTC{% if tprompt.tokens %} · {{ tprompt.tokens }} токенов{% endif %}</p>
+      {% endif %}
+    </div>
+  {% endif %}
+</section>
+
+<h3 class="sec" id="videos">Ролики</h3>
+{% include "_ratio_help.html" %}
+<div class="scroll">
+<table class="res">
+  <thead><tr><th></th><th>Ролик</th><th class="nv">Просмотры</th><th class="nh">× к подписчикам</th><th class="nd">Длина</th><th class="d">Дата</th></tr></thead>
+  <tbody>
+  {% for v in vids %}
+    <tr>
+      <td class="th"><a href="https://youtu.be/{{ v.id }}" target="_blank" rel="noopener">
+        <img src="https://i.ytimg.com/vi/{{ v.id }}/mqdefault.jpg" alt="" loading="lazy"></a></td>
+      <td class="ti">
+        <a href="https://youtu.be/{{ v.id }}" target="_blank" rel="noopener">{{ v.title }}</a>
+        {% if v.is_short %}<div class="ch"><span class="tag">shorts</span></div>{% endif %}
+        <a class="mini" href="/video/{{ v.id }}">разбор содержания</a>
+        <div class="mob">{{ v.views|human }} просм.{% if v.ratio %} · {{ v.ratio|ratio }}{% endif %}{% if v.msk %} · {{ v.msk.strftime('%d.%m.%Y') }}{% endif %}</div>
+      </td>
+      <td class="n nv">{{ v.views|human }}</td>
+      <td class="n nh{% if v.ratio and v.ratio >= 1 %} hit{% endif %}" title="во сколько раз просмотров больше, чем подписчиков">{{ v.ratio|ratio }}</td>
+      <td class="n nd">{% if v.duration_s %}{{ v.duration_s // 60 }}:{{ '%02d'|format(v.duration_s % 60) }}{% else %}—{% endif %}</td>
+      <td class="n d">{{ v.msk.strftime('%d.%m.%Y') if v.msk else '—' }}</td>
+    </tr>
+  {% endfor %}
+  </tbody>
+</table>
+</div>
+{% if not vids %}<p class="hint">Пока нет данных по каналу.</p>{% endif %}
+{% if not all and total_videos > vids|length %}
+<p><a class="chip" href="/channel/{{ cid }}?all=1#videos">Показать все ролики в базе · {{ total_videos }}</a></p>
+{% endif %}
+{% endblock %}

@@ -1,0 +1,11 @@
+{% macro fav_form(c, favs, next_url="") %}
+  {% if c.channel_id in favs %}
+    <span class="mini on">в избранном{% if favs[c.channel_id] %}: {{ favs[c.channel_id] }}{% endif %}</span>
+  {% else %}
+    <form method="post" action="/channel/{{ c.channel_id }}/favorite" class="inline">
+      {% if next_url %}<input type="hidden" name="next" value="{{ next_url }}">{% endif %}
+      <input name="folder" placeholder="папка" class="tiny">
+      <button class="btn ghost" type="submit">в избранное</button>
+    </form>
+  {% endif %}
+{% endmacro %}
